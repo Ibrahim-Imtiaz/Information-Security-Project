@@ -1,0 +1,1458 @@
+INCIDENTFLOW — COMPLETE PROJECT EXPLANATION AND DEMONSTRATION GUIDE
+
+1. PROJECT NAME
+
+IncidentFlow: Automated Security Response Orchestrator
+
+IncidentFlow is a university prototype and local training platform for Security Operations Center (SOC) workflows. It demonstrates how a security alert can be received, normalized, analyzed, associated with a playbook, enriched using mock intelligence, approved by a human where required, contained in a simulated environment, audited, measured, and rolled back.
+
+The project is a complete Part 1/Part 2/Part 3 implementation. It was not built as a platform for real cyberattacks or real containment. It uses only local sample data, TEST-NET IP addresses, example domains, simulated malware-hash fixtures, a local SQLite database, and simulated account/IP containment state.
+
+
+2. PURPOSE OF THE PROJECT
+
+A modern SOC receives many alerts from email gateways, authentication systems, endpoints, firewalls, and SIEM systems. Analysts must decide which alerts are real, collect supporting evidence, follow an approved procedure, and document every action.
+
+IncidentFlow demonstrates this process in a controlled and explainable way.
+
+Its purposes are:
+
+1. Centralize simulated alerts and their associated cases.
+2. Automatically perform deterministic rule-based triage.
+3. Use predefined playbooks instead of arbitrary scripts.
+4. Pause sensitive containment actions for human approval.
+5. Prevent an analyst from approving their own containment request by default.
+6. Preserve every execution and timeline event for evidence.
+7. Run all reputation and containment operations locally.
+8. Provide rollback for reversible simulated actions.
+9. Calculate measurable performance and classification metrics.
+10. Generate audited JSON and CSV reports.
+11. Demonstrate secure software-development practices such as authentication, RBAC, CSRF protection, input validation, audit logging, and safe exports.
+
+
+3. THE REAL-WORLD PROBLEM BEING SOLVED
+
+IncidentFlow is an academic implementation of a SOAR-style workflow.
+
+SOAR means Security Orchestration, Automation, and Response. In a real organization, SOAR software would connect security tools and execute approved response actions. IncidentFlow represents the same concept locally:
+
+- Source alerts enter through an API instead of real email or SIEM systems.
+- The rule engine represents real alert analysis.
+- Mock enrichment represents threat-intelligence lookup.
+- Playbooks represent approved incident-response procedures.
+- Approval gates represent separation of duties.
+- Simulated containment represents firewall/IP or account actions.
+- Rollback represents compensation when a response must be reversed.
+- Audit logs and reports represent forensic evidence.
+
+It does not contact real threat-intelligence providers and does not modify real firewalls, servers, accounts, or endpoints.
+
+
+4. TECHNOLOGY STACK
+
+Backend:
+- Python 3.11 or newer
+- FastAPI
+- SQLAlchemy
+- SQLite
+- Pydantic
+- Argon2 password hashing
+- Uvicorn
+
+Frontend:
+- React
+- TypeScript
+- Vite
+- Testing Library
+- Vitest
+
+Testing and evaluation:
+- pytest
+- a temporary SQLite database
+- controlled fixture data
+- a reproducible T1-T8 evaluation script
+
+
+5. MAIN PROJECT MODULES
+
+A. Authentication and Sessions
+
+The backend has:
+- Login and logout
+- Argon2id password hashing
+- Random opaque session tokens
+- Session tokens stored in SQLite as SHA-256 hashes
+- HttpOnly session cookies
+- Session expiry and server-side logout
+- A per-session CSRF token
+- Account lockout/rate limiting
+
+The frontend does not store the session token or CSRF token in localStorage. The API client submits the CSRF token through the X-CSRF-Token header.
+
+
+B. Role-Based Access Control
+
+There are three roles:
+
+1. ADMIN
+   - Manage users
+   - View audit logs
+   - Create and update playbooks
+   - Configure self-approval policy
+   - Evaluate fixtures
+   - Export audit reports
+
+2. OPERATOR
+   - Submit alerts
+   - Analyze cases
+   - Execute playbooks
+   - Run mock enrichment
+   - Approve or deny requests
+   - Perform authorized rollback
+   - Export case and metrics reports
+
+3. VIEWER
+   - View data such as alerts, cases, timelines, metrics, and approvals
+   - Cannot perform write operations
+
+Role restrictions are enforced by backend dependencies. Hiding buttons in the React interface is not the security boundary.
+
+
+C. Alert Webhook
+
+Alert submission is handled by POST /api/v1/alerts.
+
+The system validates the JSON input, normalizes the alert, generates or maintains a case, stores an idempotency record, runs deterministic rules, and may automatically execute a matching enabled playbook.
+
+Important fields include:
+- external_event_id
+- source
+- alert_type
+- severity
+- title
+- description
+- indicators
+- raw_tags
+- optional auto_execute
+
+The external event ID prevents the same alert event from creating duplicate cases. An identical replay returns the original result. A different payload using the same event ID or idempotency key is rejected as a conflict.
+
+
+D. Alert Analysis and Rule Engine
+
+The rule engine evaluates controlled local rules. It produces:
+- classification
+- severity
+- confidence
+- threshold
+- matched indicators
+- evidence
+- explanation
+- recommended action
+- decision latency
+
+Examples include:
+- Phishing
+- Brute force
+- Malware hash
+- Suspicious login
+- False-positive scanner activity
+- Other simulated incidents
+
+The system does not guess ground truth for live alerts. It calculates benchmark metrics only from fixtures whose labels are controlled and explicitly identified.
+
+
+E. Playbook Designer
+
+The Playbook Designer stores declarative playbook versions.
+
+Playbooks contain:
+- name
+- description
+- enabled state
+- trigger alert types
+- minimum severity
+- ordered steps
+- maximum retries
+- failure behavior
+- approval requirements
+- rollback action names
+
+Editing a playbook creates a new immutable version instead of overwriting history. The same-name version family can be enabled or disabled together.
+
+Only predefined action types are accepted. For example:
+- analyze_alert
+- extract_indicators
+- check_ip_reputation
+- check_domain_reputation
+- check_malware_hash
+- correlate_related_events
+- request_human_approval
+- simulate_ip_block
+- simulate_account_suspension
+- generate_investigation_summary
+
+IncidentFlow does not execute Python code, JavaScript, shell commands, subprocesses, expressions, or arbitrary URLs supplied in a playbook.
+
+
+F. Playbook Execution
+
+A playbook executes in a case in a controlled sequence.
+
+For each step, the engine records:
+- step order
+- step type
+- input summary
+- status
+- result or error
+- start/end time
+- timeline event
+- audit event where relevant
+
+Execution states include:
+- PENDING
+- RUNNING
+- WAITING_APPROVAL
+- COMPLETED
+- FAILED
+- ROLLED_BACK
+
+The engine prevents starting another execution while the same case has an active execution.
+
+
+G. Approval Gates
+
+Sensitive steps can require human approval.
+
+The approval system stores:
+- requesting user
+- execution
+- protected step
+- requested action
+- target
+- status
+- decision reason
+- deciding user
+- decision time
+
+By default, separation of duties means the requester cannot approve their own request. An administrator may change the self-approval policy, and that configuration change is audited.
+
+Approval is linked to one exact containment step. Approving a request does not grant permission for other steps. Denial skips only the protected action and records the denial in timeline and audit logs.
+
+
+H. Mock Enrichment
+
+Mock enrichment tools are:
+1. IP reputation
+2. Domain reputation
+3. Malware hash
+4. Related event correlation
+
+Results come from local fixture dictionaries or local database records. Every result identifies itself with the source label SIMULATED_LOCAL_FIXTURE.
+
+The project never calls external reputation or malware APIs.
+
+
+I. Case Timeline
+
+The Case Timeline module displays:
+- case status
+- severity
+- search results
+- date filters
+- security decisions
+- enrichment results
+- playbook executions
+- step history
+- approval history
+- containment actions
+- timeline events
+- report exports
+
+The date filters use date-from and date-to values and are sent to the backend.
+
+
+J. Simulated Containment
+
+Containment actions are database state changes. They do not change real network or identity infrastructure.
+
+Examples:
+- a simulated IP block record
+- a simulated account suspension record
+
+An action stores:
+- original state
+- applied state
+- action type
+- target
+- reversible status
+- rollback status
+
+
+K. Rollback
+
+Rollback applies a compensating state to a reversible simulated containment action.
+
+Rollback:
+- requires administrator/operator authorization
+- requires a confirmation reason
+- changes the rollback state
+- preserves original action history
+- preserves original and new state snapshots
+- records rollback in timeline and audit logs
+- prevents repeated rollback from adding unintended side effects
+
+
+L. Reporting
+
+IncidentFlow produces:
+- case evidence reports
+- audit reports
+- metrics reports
+- JSON and CSV exports
+
+CSV exports sanitize formula prefixes such as =, +, -, @, tab, and carriage return to reduce spreadsheet formula-injection risk.
+
+
+M. Metrics
+
+The metrics page distinguishes:
+- live application metrics
+- fixture benchmark metrics
+- fixture execution metrics
+
+It calculates:
+- detection coverage
+- true positives
+- true negatives
+- false positives
+- false negatives
+- precision
+- recall
+- F1-score
+- decision latency
+- execution duration
+- execution success/failure rates
+- failed-step rate
+- retry count
+- approval and denial counts
+- rollback counts
+
+Classification formulas:
+
+Precision = TP / (TP + FP)
+Recall = TP / (TP + FN)
+F1 = 2 x Precision x Recall / (Precision + Recall)
+
+The system returns null and an explanation instead of inventing a value when a denominator is zero.
+
+
+N. Audit and Compliance Evidence
+
+Audit events record security-relevant actions:
+- login and logout
+- alert submission
+- idempotent replay
+- case creation
+- playbook start
+- approval decision
+- denial
+- simulated containment
+- rollback
+- report export
+- configuration changes
+- user management
+
+Audit events are append-only through repository and ORM protections. Sensitive keys are recursively redacted. The API does not expose a normal update/delete operation for audit records.
+
+
+6. PROJECT ARCHITECTURE
+
+The architecture is layered:
+
+Browser / React UI
+    |
+    | Cookie, JSON, CSRF header
+    v
+FastAPI middleware
+    | body limit, security headers, correlation ID, rate limit
+    v
+Authentication and CSRF guard
+    |
+    v
+Authorization and Pydantic validation
+    |
+    v
+Service layer
+    | alert, playbook, approval, enrichment, report, audit
+    v
+Security engine
+    | rules, indicators, playbooks, mock enrichment, containment, rollback
+    v
+Repository and SQLAlchemy layer
+    |
+    v
+SQLite database
+
+Trust boundaries exist between:
+- Browser and API
+- Authentication and CSRF state
+- Role authorization
+- Security engine and local fixtures
+- Application processing and persistent storage
+
+
+7. PROJECT STRUCTURE
+
+Backend important directories:
+
+backend/app/api/v1/
+- API routes
+
+backend/app/core/
+- configuration
+- database initialization and migrations
+- security and exception handling
+- rate limiting
+
+backend/app/models/
+- SQLAlchemy entities and enums
+
+backend/app/schemas/
+- Pydantic request and response schemas
+
+backend/app/repositories/
+- database access
+
+backend/app/services/
+- authentication
+- alerts
+- playbooks
+- approvals
+- enrichment
+- reporting
+- audit coordination
+
+backend/app/security_engine/
+- rule evaluation
+- indicator extraction
+- mock enrichment
+- playbook execution
+- containment simulation
+- rollback
+- metrics
+
+backend/tests/
+- pytest unit/integration tests
+
+backend/scripts/evaluate_part3.py
+- T1-T8 repeatable evaluation runner
+
+Frontend important directories:
+
+frontend/src/pages/
+- dashboards and each functional module
+
+frontend/src/layouts/
+- navigation and dashboard shell
+
+frontend/src/services/api.ts
+- backend API integration
+
+frontend/src/types/
+- frontend data contracts
+
+frontend/src/test/
+- Vitest/Testing Library tests
+
+docs/
+- architecture, threat model, API design, data flow, tests, evaluation, user/admin/demo guides
+
+
+8. COMPLETE INSTALLATION AND RUN FLOW — WHICH COMMAND GOES IN WHICH TERMINAL?
+
+IMPORTANT:
+Do NOT put all commands in one terminal and expect both the backend and frontend to stay running. Use two VS Code terminal tabs:
+
+- TERMINAL 1: Backend (database setup, administrator creation, then the backend server)
+- TERMINAL 2: Frontend (then the frontend development server)
+
+The two server commands are long-running. Once started, each terminal remains occupied showing server logs. Leave both terminals open while using the application. You can open a third terminal for tests or evaluation.
+
+Prerequisites:
+- Windows laptop
+- Python 3.11 or later
+- Node.js 20 or later
+- VS Code
+- Port 8000 and port 5173 available
+
+One-time setup in VS Code:
+1. Open the project folder: `D:\Uni Projects\IS Project\incidentflow`
+2. Select Terminal > New Terminal.
+3. Use the terminal dropdown/menu to create a second terminal.
+4. Rename the terminal tabs to `Backend` and `Frontend` if convenient.
+
+
+TERMINAL 1 — BACKEND SETUP AND BACKEND SERVER
+
+Open the terminal named Backend. Run each setup command in this terminal:
+
+```powershell
+cd "D:\Uni Projects\IS Project\incidentflow\backend"
+```
+
+Create the Python virtual environment (only needed once; skip if `backend\.venv` already exists):
+
+```powershell
+python -m venv .venv
+```
+
+Activate it (optional when using the explicit `.venv\Scripts\python.exe` commands below):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks activation, do not change machine-wide execution policy just for this project. Continue by using the explicit `.venv\Scripts\python.exe` path shown below.
+
+Install backend packages (first-time setup or after requirements change):
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Create the local environment file only if it does not already exist. If `.env` already exists, keep it and do not overwrite it:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Initialize or safely upgrade the local database and seed the default playbooks:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.cli init-db
+```
+
+Create an administrator account:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.cli create-admin
+```
+
+The command asks for an administrator username, email, and password in Terminal 1. Password input is hidden while typing. Complete the prompts before starting the server.
+
+Now start the backend in Terminal 1:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Keep Terminal 1 open. Uvicorn should display that it is running on `http://127.0.0.1:8000`. Do not type the frontend commands into this terminal while the server is running.
+
+Check backend health by opening this URL in a browser:
+
+http://127.0.0.1:8000/api/v1/health
+
+Expected response includes `"status":"healthy"` and `"database":"connected"`.
+
+API documentation in development:
+
+http://127.0.0.1:8000/api/docs
+
+
+TERMINAL 2 — FRONTEND SETUP AND FRONTEND SERVER
+
+Create/select the second VS Code terminal tab named Frontend. Run:
+
+```powershell
+cd "D:\Uni Projects\IS Project\incidentflow\frontend"
+```
+
+Install Node packages (first-time setup or after package manifest changes):
+
+```powershell
+npm install
+```
+
+Start the frontend in Terminal 2:
+
+```powershell
+npm run dev
+```
+
+Keep Terminal 2 open as well. Vite should display a local URL, normally:
+
+http://127.0.0.1:5173
+
+Open that URL in the browser to use IncidentFlow. Sign in with the administrator account created in Terminal 1.
+
+
+WHAT EACH TERMINAL DOES
+
+Terminal 1:
+- runs Python/backend commands
+- initializes the SQLite database
+- creates administrator accounts
+- runs Uvicorn and displays backend/API logs
+
+Terminal 2:
+- runs npm/frontend commands
+- runs Vite and displays frontend build/server messages
+
+Browser:
+- displays the React application at `http://127.0.0.1:5173`
+- communicates with the FastAPI backend at `http://127.0.0.1:8000`
+
+Do not close either terminal while demonstrating. To stop a server, click inside its terminal and press Ctrl+C. Stop Terminal 2 and Terminal 1 separately.
+
+
+RUN IT AGAIN AFTER THE FIRST-TIME SETUP
+
+After Python packages, Node packages, `.env`, the database, and the admin account already exist, open two VS Code terminals and run only:
+
+Terminal 1:
+
+```powershell
+cd "D:\Uni Projects\IS Project\incidentflow\backend"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Terminal 2:
+
+```powershell
+cd "D:\Uni Projects\IS Project\incidentflow\frontend"
+npm run dev
+```
+
+Then open `http://127.0.0.1:5173`.
+
+
+OPTIONAL TERMINAL 3 — TESTING OR EVALUATION
+
+Keep Terminals 1 and 2 serving the application if you want to demo the UI. Open a third terminal for independent checks:
+
+Backend tests and evaluation:
+
+```powershell
+cd "D:\Uni Projects\IS Project\incidentflow\backend"
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe scripts\evaluate_part3.py
+```
+
+Frontend tests and production build:
+
+```powershell
+cd "D:\Uni Projects\IS Project\incidentflow\frontend"
+npm test -- --run
+npx tsc -b --pretty false
+npm run build
+```
+
+
+9. ENVIRONMENT CONFIGURATION
+
+The backend .env.example contains local defaults.
+
+Important settings:
+- APP_ENV
+- DATABASE_URL
+- CORS_ORIGINS
+- SESSION_COOKIE_NAME
+- SESSION_TTL_MINUTES
+- COOKIE_SECURE
+- COOKIE_SAMESITE
+- MAX_REQUEST_BODY_BYTES
+- login, alert, and account-lockout limits
+
+For local HTTP development:
+- APP_ENV=development
+- COOKIE_SECURE=false
+
+For a production-style HTTPS deployment:
+- APP_ENV=production
+- COOKIE_SECURE=true
+- an HTTPS origin and trusted reverse proxy
+
+Startup rejects production mode when COOKIE_SECURE=false.
+
+
+10. DEFAULT DEMONSTRATION ACCOUNTS
+
+Do not use shared or hardcoded production credentials. Create accounts locally using:
+
+.\.venv\Scripts\python.exe -m app.cli create-admin
+
+For a two-person approval demonstration:
+- create one administrator account
+- create or use one operator account
+
+An operator should submit the phishing alert. A separate administrator should approve or deny the protected action. For a clean demonstration:
+- make sure the approver did not submit or request the protected action
+- keep the operator and administrator usernames visible
+
+
+11. NORMAL USER RUN FLOW
+
+1. Open the frontend.
+2. Sign in.
+3. View dashboard health and live database metrics.
+4. Open Alert Webhook.
+5. Load a controlled phishing fixture or enter a simulated alert.
+6. Submit it.
+7. The alert is normalized and persisted.
+8. A case is created.
+9. The matching phishing playbook is selected.
+10. The playbook executes enrichment and analysis steps.
+11. A request_human_approval step pauses sensitive containment.
+12. Open Approval Gates.
+13. A separate authorized reviewer approves or denies.
+14. Approval resumes only the linked protected action.
+15. Denial records the blocked action and skips containment.
+16. Open Case Timeline for evidence.
+17. Open Rollback for reversible containment.
+18. Confirm rollback and explain that execution history remains.
+19. Open Performance Metrics.
+20. Export JSON or CSV evidence if required.
+21. Open Audit Logs for administrator-level evidence.
+
+
+12. EVALUATOR-READY LIVE DEMONSTRATION (15 MINUTES)
+
+IMPORTANT DISTINCTION:
+
+- The application UI demonstrates real requests and results stored by the running backend in its SQLite database.
+- pytest and Vitest are automated developer tests. Their pass count is not an application feature and should be shown by running the test commands live in VS Code, not by claiming that a dashboard number proves the tests ran.
+- The evaluation script runs its own temporary database and prints a machine-generated report. Separately, the Metrics page now has a "Run fixture benchmark" button that calls the real backend and persists labeled benchmark runs in the app database.
+- Do not say that the Metrics button runs all T1-T8. It runs the classification benchmark. Demonstrate T1-T8 manually through the actual app UI as described in Section 21.
+
+BEFORE THE EVALUATOR ARRIVES:
+
+1. Complete first-time setup in Terminal 1 and Terminal 2 as described in Section 8.
+2. Open the app and confirm the top bar shows "Local Simulation" and "API: healthy".
+3. In Administration, create an OPERATOR account for the demonstration. Keep the username and password available privately.
+4. Keep a separate ADMIN account for reviewing/approving the operator's requests.
+5. In a separate browser window (or after logging out), sign in as the OPERATOR. Do not have the same account request and approve its own action.
+6. Make a short note of the operator and administrator usernames, but do not display passwords.
+7. When loading each fixture, change External Event ID to a fresh unique value such as `DEMO-T1-20261130`. This avoids accidental replay from a previous rehearsal. For T8 only, intentionally keep exactly the same ID and form data for the first and second submission.
+8. Use the same browser profile for the app. If you use an Incognito/private window for the second account, confirm the frontend and backend both use `127.0.0.1` consistently.
+9. Keep backend and frontend terminals running. Do not run `init-db` during the demo; it preserves existing data and is not a reset command.
+
+MINUTE 0-1 — INTRODUCE THE PROJECT
+
+What to show:
+- Show the title "IncidentFlow — Automated Security Response Orchestrator".
+- Keep the dashboard visible.
+- Point to the "Local Simulation" badge.
+
+What to say:
+"This is a local SOAR workflow prototype. SOAR stands for Security Orchestration, Automation, and Response. It demonstrates how alerts can be triaged and handled using controlled playbooks, human approval, simulated containment, audit records, and metrics. It does not attack a real system or change a real firewall or account."
+
+MINUTE 1-2 — SHOW THAT THE RUNNING APP IS CONNECTED
+
+What to show:
+- Point to the top-bar API status badge.
+- Point to the backend health URL in a second browser tab:
+  `http://127.0.0.1:8000/api/v1/health`
+- Point to `"database":"connected"` and the running Uvicorn terminal.
+
+What to say:
+"The browser UI is calling the FastAPI backend. These values come from the running service and SQLite health check, not a screenshot or a hardcoded dashboard example."
+
+MINUTE 2-3 — SHOW AUTHENTICATED IDENTITY AND ROLES
+
+What to show:
+- Point at the signed-in username and role in the top-right.
+- Point to the navigation items: Alert Webhook, Playbook Designer, Approval Gates, Mock Enrichment, Case Timeline, Rollback, Performance Metrics, Audit Logs, Administration.
+- Open Administration while signed in as ADMIN. Show the account list and role column.
+
+What to say:
+"The UI displays the current principal and role. The UI also adapts controls for usability, but the backend independently checks every protected API request. I will demonstrate the user experience first and then show a backend 403 for a restricted request."
+
+MINUTE 3-5 — SUBMIT A REAL PHISHING FIXTURE (T1)
+
+What to show and click:
+1. Sign in as OPERATOR.
+2. Click Alert Webhook.
+3. Open "Load Safe Test Fixture".
+4. Select "Safe Phishing Example — Credential Harvest Link".
+5. Point out the `.example` domain and simulated email indicator.
+6. Change External Event ID to a fresh ID, e.g. `DEMO-T1-20261130`.
+7. Leave "Run the matching enabled playbook after ingestion" checked.
+8. Click "Submit Alert to Pipeline".
+9. Show the "Alert Ingested" banner and its Case ID.
+
+What to say:
+"This is an actual POST from the browser to the local API. The backend validates and normalizes it, stores the alert and case, then starts the matching phishing playbook. The fixture uses an example domain and no email is sent."
+
+MINUTE 5-6 — TRACE PHISHING ANALYSIS AND PLAYBOOK (T1)
+
+What to show and click:
+1. Click Case Timeline.
+2. Search for the exact `DEMO-T1-...` event ID.
+3. Click the matching case.
+4. Point to severity, status, decision, source, and case explanation.
+5. Scroll to "Investigation timeline".
+6. Expand one or more "Evidence" disclosures.
+7. Scroll to "Execution history". Point at the playbook version and steps such as analysis, indicator extraction, domain reputation, correlation, and approval.
+8. Confirm the status is waiting for approval/pending approval; do not approve yet.
+
+What to say:
+"The case detail is fetched from persisted backend records. The timeline shows the actual event sequence and evidence. The execution table identifies the selected playbook version and step results. Sensitive containment pauses instead of silently proceeding."
+
+MINUTE 6-7 — SHOW MOCK ENRICHMENT (T3)
+
+What to show and click:
+1. Submit the malware-hash fixture using a new ID `DEMO-T3-20261130` if not already done.
+2. Click Mock Enrichment.
+3. Select the malware case in the Case dropdown.
+4. Select "Malware hash (simulated)".
+5. Enter this controlled fixture hash:
+   `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+6. Click "Run simulated lookup".
+7. Show the result, confidence, evidence, and "Simulated" badge. Point out the displayed fixture-source explanation.
+
+What to say:
+"This response is generated from a local deterministic fixture. The UI identifies it as simulated. No VirusTotal, AbuseIPDB, or other external service is contacted."
+
+MINUTE 7-8 — APPROVE AND SHOW SIMULATED CONTAINMENT
+
+What to show and click:
+1. Sign out from the OPERATOR session.
+2. Sign in as the separate ADMIN reviewer.
+3. Click Approval Gates.
+4. Select the pending phishing request.
+5. Point to Action, Target, Case, Requested by, Execution, and Status.
+6. Enter a reason such as `Reviewed fixture evidence; approve simulated response`.
+7. Click "Approve and continue".
+8. Return to Case Timeline and select the case.
+9. Show the approval event and the subsequent simulated containment step/action in history.
+
+What to say:
+"The reviewer is a different user from the requester. Approval is tied to this protected step, not a blanket approval for the entire playbook. The resulting containment is only a local simulation record."
+
+MINUTE 8-9 — SHOW FALSE-POSITIVE HANDLING (T4)
+
+What to show and click:
+1. Sign in as OPERATOR if needed.
+2. On Alert Webhook, load "False-Positive Example — Authorized Vulnerability Scanner".
+3. Change the ID to `DEMO-T4-20261130`; keep auto-execution checked.
+4. Submit, then find the case by its event ID in Case Timeline.
+5. Point to the resulting case classification/status and the triage/execution steps.
+6. Confirm the case has no executed containment step. If using the Rollback page, distinguish any unrelated actions by their Case ID.
+
+What to say:
+"The authorized scanner fixture is classified as benign/false positive. The workflow records triage but does not execute containment for this case. This is a safe fixture, not a live scan."
+
+MINUTE 9-10 — SHOW RETRIES AND SAFE FAILURE (T5 AND T7)
+
+What to show and click:
+1. In Alert Webhook, load "Failed-Step Example — Unreachable Enrichment Target".
+2. Change its ID to `DEMO-T5-20261130`; keep auto-execution checked and submit.
+3. In Case Timeline, search for that ID and open the case.
+4. Expand timeline events and point at the `RETRY_PERFORMED` events.
+5. In Execution history, find "Check Unreachable IP With Retries".
+6. Point at the FAILED status and explanation: `Step failed after 3 attempt(s)`.
+7. In Playbook Designer, select "resilience-step-failure-probe" and show the step's configured `max_retries` value of 2. Do not save changes.
+8. Explain that 2 retries plus the initial attempt equals 3 attempts.
+
+What to say:
+"The failure is deterministic and local. The executor records each retry, honors the configured limit, marks the step failed, and does not proceed to containment. T5 demonstrates safe failure; T7 specifically checks the retry count, limit, and recorded history."
+
+MINUTE 10-11 — SHOW APPROVAL DENIAL (T6)
+
+What to show and click:
+1. As OPERATOR, submit "Approval-Denial Example — High-Impact Host Isolation" with ID `DEMO-T6-20261130` and auto-execution checked.
+2. Sign in as ADMIN and open Approval Gates.
+3. Select this request, set Decision to Deny, enter a clear reason, and click "Deny protected action".
+4. Show the decision history row with DENIED and the reason.
+5. Open the case in Case Timeline; point to `APPROVAL_DENIED` and the skipped protected step.
+6. If the Rollback page shows a row for this case, point out that its status is `DENIED` / `NEVER_EXECUTED`, not `EXECUTED`.
+
+What to say:
+"A denied request still creates an auditable denial record. That record is not a containment side effect: the action status is DENIED and it was never executed. No real host or IP is changed."
+
+MINUTE 11-12 — SHOW IDEMPOTENCY (T8)
+
+What to show and click:
+1. Return to Alert Webhook.
+2. Load "Retry & Idempotency Example — Duplicate Webhook Delivery".
+3. Set External Event ID to `DEMO-T8-20261130`.
+4. Submit once. Note the Case ID and "Alert Ingested" message.
+5. Do not alter any field. Click "Submit Alert to Pipeline" again.
+6. Show "Idempotent Replay" and the same Case ID.
+7. In Case Timeline, search that ID and show there is one case and one original execution, not a second execution.
+
+What to say:
+"The browser sent the same event again. The backend recognized the identical request and returned its original result, so the duplicate did not make another case or repeat the playbook side effect."
+
+MINUTE 12-13 — SHOW LIVE METRICS IN THE UI
+
+What to show and click:
+1. Click Performance Metrics.
+2. Show that live counts reflect the alerts/cases/actions just created.
+3. Click "Run fixture benchmark".
+4. Wait for the success message that says how many labeled samples were persisted.
+5. Point to the Fixture benchmark card: labeled samples, precision, recall, F1.
+6. Point out that live classification is a separate card and unlabeled live activity is excluded from precision/recall.
+7. Optionally select an alert type or date filter and click Refresh.
+
+What to say:
+"This button makes an authenticated request to the backend evaluation endpoint. The fixture batch is persisted with explicit benchmark labels; the numbers below are recalculated from those records. These are controlled fixture results, not claimed production accuracy. The UI displays an explanation if a metric is undefined."
+
+MINUTE 13-14 — SHOW AUDIT AND EXPORT
+
+What to show and click:
+1. Click Audit Logs as ADMIN.
+2. Point at ALERT_SUBMITTED, PLAYBOOK_EXECUTION_STARTED, approval/denial, benchmark, and REPORT_EXPORTED events if present.
+3. Return to Case Timeline and use Export CSV or Export JSON.
+4. Open the downloaded file in a text editor, not a spreadsheet, and show that it contains the case/timeline evidence.
+
+What to say:
+"These rows are the persisted audit trail of actions performed during this demonstration. Report exports are themselves audited. CSV user-controlled values are neutralized against spreadsheet formula interpretation."
+
+MINUTE 14-15 — SHOW HOW TEST RESULTS ARE VERIFIED AND CLOSE
+
+What to show:
+1. In VS Code, open a third terminal while leaving the app terminals running.
+2. Run backend tests with verbose output:
+   `.\.venv\Scripts\python.exe -m pytest -v`
+3. Point at test names and the final pass/fail/skip summary.
+4. Run frontend tests:
+   `npm test -- --run`
+5. Optionally show the evaluation report at `docs\evaluation_results.json`, generated by:
+   `.\.venv\Scripts\python.exe scripts\evaluate_part3.py`
+
+What to say:
+"The test count is generated by executing test functions and their assertions; it is not a dashboard statistic. The app demonstration separately showed real backend records appearing in the UI. The test run checks additional controls that are not appropriate to expose as normal user-facing features."
+
+Close with:
+"IncidentFlow demonstrates a complete, explainable, auditable local response flow. Alerts, enrichment, containment, and metrics are simulated or fixture-based, and no external target is contacted."
+
+If running all eight scenarios manually, allow 25-35 minutes. The 15-minute presentation shows the core flow and representative scenarios; Section 21 is the full scenario-by-scenario operator checklist.
+
+
+13. SCENARIO T1-T8 QUICK SUMMARY — USE THE LIVE UI STEPS IN SECTION 21
+
+T1 — Phishing Alert
+Purpose: show detection, enrichment, explanation, and workflow association.
+Expected: a phishing case and matching playbook.
+
+T2 — Brute-Force Activity
+Purpose: show rule matching and IP-containment playbook selection.
+Expected: a case and matching execution.
+
+T3 — Malware Hash
+Purpose: show known simulated hash enrichment.
+Expected: a local fixture match and MALICIOUS classification.
+
+T4 — False Positive
+Purpose: show benign authorized scanner behavior.
+Expected: no unnecessary containment.
+
+T5 — Failed Execution Step
+Purpose: show retry and safe failure behavior.
+Expected: three attempts for the unreachable fixture and a failed step.
+
+T6 — Approval Denial
+Purpose: show that denial prevents protected containment.
+Expected: denial record and no live containment side effect.
+
+T7 — Retry
+Purpose: show execution history and retry limits.
+Expected: retry metadata and no duplicate simulated action.
+
+T8 — Idempotency
+Purpose: show duplicate webhook safety.
+Expected: repeated submissions return the original case and execution outcome.
+
+
+14. EIGHT-SCENARIO ACTUAL RESULTS
+
+The latest reproducible evaluation run on 2026-11-30 produced:
+- T1 PASS
+- T2 PASS
+- T3 PASS
+- T4 PASS
+- T5 PASS
+- T6 PASS
+- T7 PASS
+- T8 PASS
+
+The latest T7 run specifically checked:
+- 1 playbook execution
+- 2 recorded retry events
+- retry_count = 2
+- 3 attempts total (1 initial attempt + 2 retries)
+- failed step status recorded
+
+The generated report includes measured response/status evidence at `docs\evaluation_results.json`. It is regenerated by the script; it should not be treated as a UI test report.
+
+The benchmark fixture metrics were:
+- 5 true positives
+- 1 true negative
+- 0 false positives
+- 0 false negatives
+- precision 1.0
+- recall 1.0
+- F1-score 1.0
+- detection coverage 1.0
+
+These values came from controlled test fixtures. They must not be presented as results for live production threats.
+
+
+15. TESTING AND VERIFICATION COMMANDS
+
+Backend tests:
+
+cd "D:\Uni Projects\IS Project\incidentflow\backend"
+.\.venv\Scripts\python.exe -m pytest -v
+
+Actual final result:
+- 13 passed
+- 0 failed
+- 0 skipped
+- 1 existing Starlette/httpx deprecation warning
+
+The `-v` option is useful in a presentation because it prints the names of the tests as they execute. Open `backend\tests\test_foundation.py` and `backend\tests\test_part2_workflow.py` in VS Code to show that tests contain setup, requests, and assertions. The test count is pytest's live discovery/output, not an application UI metric.
+
+Frontend tests:
+
+cd "D:\Uni Projects\IS Project\incidentflow\frontend"
+npm test -- --run
+
+Actual result after adding the in-app benchmark action:
+- 4 passed
+- 0 failed
+
+Combined backend and frontend suite:
+- 17 passed
+- 0 failed
+- 0 skipped
+
+Frontend typecheck and build:
+
+npx tsc -b --pretty false
+npm run build
+
+Evaluation:
+
+cd "D:\Uni Projects\IS Project\incidentflow\backend"
+.\.venv\Scripts\python.exe scripts\evaluate_part3.py
+
+Dependency checks:
+
+.\.venv\Scripts\python.exe -m pip check
+npm audit --omit=dev --audit-level=high
+
+Actual npm audit:
+- 0 production vulnerabilities
+
+
+16. SECURITY FEATURES — WHAT IS VISIBLE AND HOW TO PROVE IT
+
+Do not merely read this as a list. Demonstrate the user-visible controls in the browser, then use a targeted test/source-code check for controls that should not be exposed as ordinary UI actions. Section 22 gives a click-by-click proof plan and identifies what cannot honestly be proved by the UI alone.
+
+The frontend is not a security boundary: server-side API checks are the enforcement mechanism. Do not claim that a disabled or hidden button alone proves authorization.
+
+The test numbers are not shown in the application because test runners are development tools. Run pytest/Vitest live in VS Code and show their assertions; use the browser to demonstrate persisted application outcomes. It is normal for automated tests to print in a terminal.
+
+
+17. KNOWN LIMITATIONS
+
+- It does not integrate with real SIEM or email systems.
+- It does not use a real external threat-intelligence API.
+- It does not perform real firewall or account containment.
+- It uses SQLite and in-process rate-limit state.
+- Live metrics do not contain ground truth unless valid labeled benchmark data is available.
+- The system is intended for a workstation or university demonstration.
+- There is no distributed audit database or external key-management system.
+- A production deployment would need HTTPS, hardened database backups, secret management, and stronger infrastructure controls.
+
+
+18. ETHICAL AND SAFE USE
+
+Use only:
+- local fixtures
+- RFC TEST-NET IP addresses
+- .example domains
+- known test hashes
+- local database state
+
+Do not:
+- enter real public targets
+- connect external APIs
+- execute real firewall changes
+- target real accounts
+- use the project to run attacks
+- claim the mock metrics prove real-world detection performance
+
+
+19. IMPORTANT PRESENTATION ANSWERS
+
+What is IncidentFlow?
+It is a local simulated SOAR platform for alert triage and automated incident-response demonstration.
+
+What problem does it solve?
+It demonstrates how alerts can be analyzed, playbooks executed, approvals recorded, containment simulated, evidence preserved, and performance measured.
+
+What are the main features?
+Authentication, RBAC, alert webhook, rule engine, playbooks, approvals, enrichment, cases, rollback, audit reports, and metrics.
+
+Why is it secure?
+It uses server-side sessions, Argon2, CSRF protection, strict validation, RBAC, audit controls, allowlisted actions, and no real-world containment.
+
+Why is it safe?
+All external security operations are simulated by local records and fixtures.
+
+What was completed?
+Foundational Part 1, automated workflow Part 2, and comprehensive testing/evaluation/security/documentation Part 3.
+
+What is the final version?
+0.3.0-part3.
+
+What should an evaluator look at?
+1. dashboard
+2. alert submission
+3. playbook execution
+4. enrichment
+5. approval and denial
+6. simulated containment
+7. rollback
+8. case timeline
+9. audit logs
+10. metrics
+11. evaluation script
+
+
+20. FINAL DEMONSTRATION CONCLUSION
+
+The demonstration should finish with this statement:
+
+"IncidentFlow is a complete local incident-response prototype. It shows the entire workflow from alert ingestion to measured results while keeping every external security operation simulated. The system is designed to be explainable, auditable, repeatable, and safe for a university SOC demonstration."
+
+
+21. CLICK-BY-CLICK LIVE UI PROOF FOR T1-T8
+
+These are not screenshots of preset results. Each scenario below should be submitted through the running Alert Webhook UI. The UI sends a request to the backend, which writes the case/execution/timeline record to the configured SQLite database. You then navigate to another UI module and inspect that saved record.
+
+Before each new scenario, use a unique External Event ID, for example:
+- `LIVE-T1-20261130`
+- `LIVE-T2-20261130`
+- `LIVE-T3-20261130`
+- `LIVE-T4-20261130`
+- `LIVE-T5-20261130`
+- `LIVE-T6-20261130`
+- `LIVE-T7-20261130`
+- `LIVE-T8-20261130`
+
+Changing the ID is important because you may have submitted the fixture in an earlier rehearsal. For T8 only, deliberately submit twice without changing any field.
+
+T1 — PHISHING ALERT: DETECTION, ENRICHMENT, EXPLANATION, PLAYBOOK, APPROVAL
+
+1. Sign in as an OPERATOR.
+2. Click Alert Webhook.
+3. In "Load Safe Test Fixture", choose "Safe Phishing Example — Credential Harvest Link".
+4. Change External Event ID to `LIVE-T1-20261130`.
+5. Make sure "Run the matching enabled playbook after ingestion" is checked.
+6. Click "Submit Alert to Pipeline".
+7. Point to the "Alert Ingested" banner and note the Case ID.
+8. Click Case Timeline and search `LIVE-T1-20261130`.
+9. Select the case. Show its severity, status, decision and explanation.
+10. In Investigation timeline, expand Evidence. Point to the rule/evidence and domain-enrichment events.
+11. In Execution history, show the selected playbook version and the completed analysis, indicator, domain-reputation, and correlation steps.
+12. Point to the approval request/waiting step. Explain that containment is paused pending a separate reviewer.
+
+Say:
+"The alert is submitted through the browser, validated and normalized by the API, stored, analyzed, and associated with the phishing playbook. The case detail is queried back from the database. The sensitive action is waiting on human approval."
+
+Expected live evidence: Alert Ingested banner; same ID searchable as a case; explanation/evidence; execution step history; approval pending.
+
+T2 — BRUTE FORCE: RULE AND IP-CONTAINMENT PLAYBOOK
+
+1. As OPERATOR, click Alert Webhook and choose "Brute-Force Example — Repeated SSH/Auth Failures".
+2. Set ID to `LIVE-T2-20261130`; keep auto-execution checked; submit.
+3. In Case Timeline, search that ID and open the case.
+4. Point out the simulated source `198.51.100.44` (RFC TEST-NET; it is not an external attacker).
+5. Show the explanation and steps for analyzing the alert, extracting the source IP, checking IP reputation, and requesting approval for an IP block.
+6. Open Approval Gates and select the request for this case. Show its action, target, requester, and pending state.
+7. Sign in as a different authorized reviewer and approve with a reason.
+8. In Rollback, identify the resulting record by its Case ID and show the simulated action's EXECUTED state.
+
+Say:
+"The playbook is selected from the alert type. The simulated IP-block record is created only after the separate reviewer approves. No router or firewall is changed."
+
+Expected live evidence: case and playbook step history; pending then approved request; simulated containment record tied to this Case ID.
+
+T3 — MALWARE HASH: FIXTURE LOOKUP SHOWN IN THE UI
+
+1. Submit "Malware-Hash Example — Quarantined Test Artifact" from Alert Webhook with ID `LIVE-T3-20261130`.
+2. In Case Timeline, open this case and point out the `check_malware_hash` execution step.
+3. Click Mock Enrichment.
+4. Choose this case in the Case dropdown.
+5. Choose "Malware hash (simulated)" as Tool.
+6. Enter:
+   `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+7. Click "Run simulated lookup".
+8. Show the displayed `KNOWN_MALICIOUS` result, simulated badge, confidence, explanation, evidence, and persisted case lookup history.
+
+Say:
+"The application is not scanning a real file. This exact test hash matches a deterministic local record; the result and evidence are saved and displayed by the enrichment UI."
+
+Expected live evidence: result panel and persisted history row for the chosen case.
+
+T4 — FALSE POSITIVE: NO UNNECESSARY CONTAINMENT
+
+1. In Alert Webhook, select "False-Positive Example — Authorized Vulnerability Scanner".
+2. Set ID to `LIVE-T4-20261130`, leave auto-execute checked, and submit.
+3. In Case Timeline, search and select that ID.
+4. Show the benign/false-positive result and the case's analysis/triage steps.
+5. Check this case's execution steps; confirm no containment step has status EXECUTED.
+6. If you also open Rollback, compare Case IDs and do not confuse actions from other demo cases with this false-positive case.
+
+Say:
+"This is a known authorized scanner fixture. The system records triage but does not contain this case. Other cases may have simulated actions, so I identify each action by Case ID."
+
+Expected live evidence: false-positive classification/status and no executed containment linked to this case.
+
+T5 — FAILED STEP: SAFE FAILURE AND ERROR HISTORY
+
+1. In Alert Webhook, select "Failed-Step Example — Unreachable Enrichment Target".
+2. Set ID to `LIVE-T5-20261130`, keep auto-execute enabled, and submit.
+3. In Case Timeline, search the ID and open its case.
+4. Show `RETRY_PERFORMED` events in Investigation timeline.
+5. In Execution history, find "Check Unreachable IP With Retries".
+6. Show its FAILED status, error explanation, and "failed after 3 attempt(s)" text.
+7. Confirm no containment step executed for this case.
+
+Say:
+"The address is a reserved test address used by the local failure fixture. The engine retries according to policy, records the error, and fails safely. It does not silently report success or perform containment."
+
+Expected live evidence: retry timeline entries, failed step, recorded explanation, no executed containment.
+
+T6 — APPROVAL DENIAL: BLOCKED ACTION IS AUDITABLE
+
+1. As OPERATOR, load "Approval-Denial Example — High-Impact Host Isolation".
+2. Set ID to `LIVE-T6-20261130`; submit with auto-execution checked.
+3. Sign in as a different authorized reviewer.
+4. Click Approval Gates, select this request, set Decision to Deny, enter a clear reason, and click "Deny protected action".
+5. Show the DENIED entry in Decision history, including reviewer and reason.
+6. Open the linked case in Case Timeline. Show the `APPROVAL_DENIED` event and skipped protected step.
+7. If Rollback displays a row for this case, show DENIED / NEVER_EXECUTED.
+
+Important: the system may retain an action record with status DENIED to document the attempted action. That is an audit/simulation record, not executed containment. Do not claim the record is absent; demonstrate that its status is not EXECUTED.
+
+Say:
+"The reviewer denied this exact step. The denial and reason are persisted, while the protected action is skipped. There is no real host isolation."
+
+Expected live evidence: denial history, timeline event, skipped step, no EXECUTED action.
+
+T7 — RETRY LIMIT: SHOW CONFIGURATION AND ACTUAL ATTEMPTS
+
+1. Click Playbook Designer.
+2. Select `resilience-step-failure-probe` from the saved playbook selector.
+3. Find the "Check Unreachable IP With Retries" step. Show the failure behavior RETRY and max retries 2. Do not change or save the playbook.
+4. Go to Alert Webhook and submit the failed-step fixture with ID `LIVE-T7-20261130`.
+5. In Case Timeline, search the new ID.
+6. Show two RETRY_PERFORMED timeline entries.
+7. Show the failed step explanation stating three total attempts.
+8. Show only one execution record for this event.
+
+Say:
+"max_retries=2 means two retries after the initial attempt, so the step attempts three times total. The execution's retry history is stored; the API evaluation checks retry_count=2, two retry events, attempts=3, and one execution."
+
+Expected live evidence: playbook retry configuration, two retry events, three attempts, one execution, failed final step.
+
+T8 — IDEMPOTENCY: REPEAT SAME SUBMISSION IN THE UI
+
+1. Click Alert Webhook and select "Retry & Idempotency Example — Duplicate Webhook Delivery".
+2. Set the ID to `LIVE-T8-20261130`.
+3. Submit once. Note the Case ID and "Alert Ingested" banner.
+4. Do not edit the form. Click Submit Alert to Pipeline a second time.
+5. Show the "Idempotent Replay" banner and confirm the Case ID exactly matches the first response.
+6. Search `LIVE-T8-20261130` in Case Timeline and show one case and one execution.
+
+Say:
+"This is not a screenshot of a duplicate test. I just submitted the same event twice. The second call returned the stored outcome instead of making a second case or running the playbook again."
+
+Expected live evidence: replay banner, stable Case ID, one persisted case/execution.
+
+
+22. SECURITY DEMONSTRATION — SHOW EVIDENCE, NOT JUST A CLAIM
+
+Some security controls are intentionally not ordinary user-facing features. For each item below, use the UI where it can show an actual behavior; use a live test or source-code inspection for internal protections. Do not claim an internal property is proven merely because a button is hidden.
+
+1. Authentication and password handling
+
+UI demonstration:
+- Sign in with an invalid password once and show the generic login error. Do not repeatedly guess passwords; lockout/rate limits may activate.
+- As ADMIN, open Administration and provision a test OPERATOR.
+- Explain the page states that passwords are hashed with Argon2id server-side; the created user's password is never shown again.
+
+Additional proof:
+- In VS Code, open `backend\tests\test_foundation.py` and point to `test_password_hashing_and_protected_routes_require_auth`.
+- Run it live:
+  `.\.venv\Scripts\python.exe -m pytest -v tests\test_foundation.py::test_password_hashing_and_protected_routes_require_auth`
+- The test asserts the stored representation is an Argon2id hash and verifies authentication. Do not display or copy a real password hash during the presentation.
+
+2. Session cookie and logout
+
+UI/browser demonstration:
+- Open browser Developer Tools -> Application/Storage -> Cookies for the local app.
+- Show the session cookie is HttpOnly and SameSite=Lax. In local HTTP development, Secure is configured false; say so honestly.
+- In Developer Tools -> Network, select `/auth/login` or `/auth/me` to show the browser uses the session cookie.
+- Click Logout; verify the UI returns to Login. Refresh `/api/v1/auth/me` or revisit the protected UI and show the session is no longer authenticated.
+
+Say:
+"The session is server-side and revocable. HttpOnly prevents ordinary page JavaScript from reading the session cookie. This local HTTP demo does not set the Secure attribute; production configuration requires it."
+
+3. CSRF protection
+
+UI/browser demonstration:
+- While signed in as OPERATOR, submit a normal simulated alert.
+- In Developer Tools -> Network, select the POST `/api/v1/alerts` request and show the `X-CSRF-Token` request header.
+- Then open the test file and run:
+  `.\.venv\Scripts\python.exe -m pytest -v tests\test_foundation.py::test_login_logout_and_csrf_protection`
+- Explain that the test submits a state-changing request without a token and asserts a 403, then verifies logout invalidates the session.
+
+4. Server-side RBAC and administrator-only operations
+
+UI demonstration:
+- As ADMIN, open Administration and provision a VIEWER account.
+- Log out and sign in as VIEWER.
+- Show the username/VIEWER role in the top bar.
+- Open Alert Webhook and show its controls are read-only/disabled.
+- Open Administration and Audit Logs; show the access-restricted message.
+
+Backend enforcement proof:
+- While logged in as VIEWER, open `http://127.0.0.1:8000/api/docs`.
+- Find `GET /api/v1/users`, click Try it out and Execute.
+- Show the backend returns 403 FORBIDDEN, not a successful user list.
+- Open `backend\tests\test_foundation.py` and point at `test_rbac_enforcement_across_roles`.
+
+Say:
+"The UI makes the role restriction understandable, but the important evidence is the API's 403 even when the endpoint is requested directly."
+
+5. Separation of duties
+
+UI demonstration:
+- Submit a phishing alert as OPERATOR so it creates an approval request.
+- As that same OPERATOR, open Approval Gates and try to approve their own request.
+- Show the API error banner with `SELF_APPROVAL_PROHIBITED`.
+- Sign in as a different ADMIN/OPERATOR reviewer and approve or deny it.
+- Show the reviewer identity in approval history.
+
+6. Input validation, safe errors, and correlation IDs
+
+UI demonstration:
+- In Alert Webhook, set External Event ID to an invalid value containing a space, such as `invalid demo id`, and submit.
+- Show the validation error returned by the backend and that no successful alert banner appears.
+- Open Developer Tools -> Network and show the response status/body and `X-Correlation-ID`.
+- Correct the event ID to a valid unique value before continuing.
+
+Say:
+"The browser form is convenient, but the backend schema validates requests independently. Error responses include a safe code and correlation ID for diagnosis."
+
+Additional proof:
+- Open `backend\app\schemas\alert.py` to show field length/pattern limits and `extra='forbid'`.
+- Open `backend\app\middleware\security.py` for request-size and security-header controls.
+
+7. Request-size limit, rate limit, and SQL injection defense
+
+These are not safe to demonstrate by flooding a live presentation account. Use targeted regression tests:
+- `test_login_rate_limiting`
+- `test_oversized_payload_and_sql_injection_inputs`
+
+Run:
+`.\.venv\Scripts\python.exe -m pytest -v tests\test_foundation.py::test_login_rate_limiting tests\test_foundation.py::test_oversized_payload_and_sql_injection_inputs`
+
+Show the named tests and their assertions in VS Code. Explain that the SQL injection string is stored as ordinary data and does not execute; SQLAlchemy query construction is parameterized. Do not send a large request to a shared or production system.
+
+8. Audit trail and redaction
+
+UI demonstration:
+- As ADMIN, open Audit Logs after the alert, playbook, approval/denial, and export actions.
+- Point to timestamp, actor, action, resource, outcome, and correlation ID.
+- Explain that the Audit Logs page is read-only and there is no UI control to edit or delete audit entries.
+
+Additional proof:
+- Open `backend\tests\test_foundation.py` and show `test_audit_log_immutability_and_secret_redaction`.
+- It verifies sensitive metadata is redacted and ORM update/delete attempts are rejected.
+
+9. XSS-safe rendering
+
+Optional safe UI demonstration:
+- Submit a controlled title like `<b>literal demo text</b>` using a fresh event ID.
+- Open the case and show the characters render as text rather than bold markup.
+- Do not use a script payload in a live evaluator demo.
+
+Additional proof: React renders interpolated values as escaped text. Search in VS Code for `dangerouslySetInnerHTML`; it should not be used by the project UI.
+
+10. Security response headers
+
+In Developer Tools -> Network, select `/api/v1/health` and show response headers such as `X-Content-Type-Options: nosniff` and Content-Security-Policy.
+
+11. Allowlisted playbooks and no arbitrary code
+
+UI demonstration:
+- Open Playbook Designer and show the step type selector is populated from supported actions.
+- Select the failed-step playbook without saving changes.
+- Show it contains declarative fields (step type, parameters, failure behavior, retry count) rather than a code editor.
+
+Additional proof:
+- Open `backend\app\security_engine\playbook_executor.py` and `backend\app\schemas\playbook.py`.
+- Explain that the executor dispatches only registered step types; playbook text is not passed to Python eval/exec, a shell, or subprocess.
+
+12. CSV formula injection protection
+
+The normal case-export fields are mostly generated event descriptions, so the UI does not provide a reliable safe way to make an exported cell begin with a spreadsheet formula. Do not invent a UI demonstration for this control.
+
+Show this regression test in VS Code:
+`.\.venv\Scripts\python.exe -m pytest -v tests\test_foundation.py::test_csv_export_neutralizes_spreadsheet_formula_prefixes`
+
+Then show the `_sanitize_csv_cell` helper in `backend\app\services\report_service.py`. Explain that case, audit, and metrics CSV values pass through this helper before being written. The test covers `=`, `+`, `-`, `@`, tab, carriage return, normal text, and null.
+
+13. Production Secure-cookie startup guard
+
+This is a deployment configuration check, not a normal UI function. Show `backend\app\main.py` and `test_production_rejects_insecure_session_cookies` in `backend\tests\test_foundation.py`. Explain that local development uses HTTP and COOKIE_SECURE=false; production mode refuses that setting. Do not switch a demo running database into production mode just to show the exception.
+
+Summary to tell evaluator:
+"The UI demonstrates user-visible security decisions. Tests and code inspection prove internal safeguards that should not be exposed as ordinary UI controls. I distinguish those evidence types instead of pretending every security control has a dashboard screen."
+
+
+23. HOW TO PROVE TEST RESULTS ARE LIVE, NOT HARDCODED
+
+The UI is not expected to display pytest's test count. pytest is a test runner; its output belongs in the VS Code terminal. A test count displayed by the product would not prove the suite actually ran.
+
+For a convincing evaluation:
+1. In VS Code, open the backend test files and show real test functions with setup, API calls, and assertions.
+2. Open a third terminal while keeping backend/frontend servers running.
+3. Run:
+   `cd "D:\Uni Projects\IS Project\incidentflow\backend"`
+   `.\.venv\Scripts\python.exe -m pytest -v`
+4. Let the command finish in front of the evaluator. The runner discovers test functions and prints their actual pass/failure status.
+5. Run the frontend suite in its project directory:
+   `cd "D:\Uni Projects\IS Project\incidentflow\frontend"`
+   `npm test -- --run`
+6. Explain that Vitest runs the actual frontend tests; the new test clicks "Run fixture benchmark" and verifies the API action is invoked.
+7. Switch back to the browser. Submit one fresh alert and show it appears in Recent Validated Alerts and Case Timeline.
+8. Submit the same event ID and payload again; show the idempotent replay message and same Case ID.
+9. Show the corresponding approval/timeline/rollback/audit records created by your interactions.
+10. In Performance Metrics, click "Run fixture benchmark"; show the success banner and recalculated persisted benchmark values.
+11. If you want to show the separate T1-T8 automated evaluation, run `scripts\evaluate_part3.py` live. It creates a temporary database and writes `docs\evaluation_results.json`; it does not fill the running app database. Do not confuse that report with the current app's dashboard.
+
+Why this is stronger than showing a number:
+- You show test names and source assertions.
+- You visibly execute the test runner.
+- You create new records through the live browser.
+- You inspect those exact record IDs in separate UI modules.
+- You deliberately repeat a request and observe the backend's replay behavior.
+- You run a labeled benchmark from a button that calls the backend, then observe the metric response.
+
+Recent verification at the time this guide was updated:
+- Backend pytest: 13 passed, 0 failed, 0 skipped.
+- Frontend Vitest: 4 passed, 0 failed.
+- Combined: 17 passed, 0 failed, 0 skipped.
+- One existing Starlette/httpx deprecation warning is reported by the backend test client.
+- Frontend TypeScript check and production build: passed.
+
+Run the commands live on presentation day; do not rely only on these recorded figures.
