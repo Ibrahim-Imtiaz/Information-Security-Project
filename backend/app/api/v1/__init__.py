@@ -13,6 +13,7 @@ from app.api.v1 import (
     playbooks,
     reports,
     rollback,
+    settings,
     users,
 )
 
@@ -28,5 +29,6 @@ api_router.include_router(enrichment.router, prefix="/enrichment", tags=["Mock E
 api_router.include_router(rollback.router, prefix="/rollback", tags=["Rollback"])
 api_router.include_router(metrics.router, prefix="/metrics", tags=["Metrics"])
 api_router.include_router(reports.router, prefix="/reports", tags=["Reports"])
+api_router.include_router(settings.router, prefix="/settings", tags=["Settings"])
 api_router.include_router(audit.router, prefix="/audit-events", tags=["Audit"])
 api_router.include_router(fixtures.router, prefix="/fixtures", tags=["Fixtures"])
